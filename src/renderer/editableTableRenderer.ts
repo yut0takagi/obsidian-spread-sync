@@ -1,7 +1,7 @@
 import { Notice } from "obsidian";
 import { SheetsClient } from "../sheets/SheetsClient";
 import { DriveClient } from "../sheets/DriveClient";
-import { CacheStore } from "../storage/CacheStore";
+import { CacheStore, CacheEntry } from "../storage/CacheStore";
 
 export interface EditableRenderDeps {
   sheets: SheetsClient;
@@ -103,6 +103,26 @@ function updateDirty(table: HTMLElement, btn: HTMLButtonElement): void {
   btn.setText(`Push changes (${dirty})`);
 }
 
+/**
+ * Before a push: has the sheet been changed outside Obsidian since it was cached?
+ * Compares the modifiedTime kept in the cache with Drive's current one.
+ */
+export async function checkExternalChange(
+  opts: EditableRenderOpts,
+): Promise<{ changed: boolean; cached: CacheEntry | null }> {
+  const currentMt = await opts.deps.drive.getModifiedTime(opts.spreadsheetId);
+  const cached = opts.deps.cache.get(opts.deps.cacheKey);
+  return { changed: Boolean(cached?.fileModifiedTime && cached.fileModifiedTime !== currentMt), cached };
+}
+
+/** After a push: keep Drive's new modifiedTime so the next push is not reported as a conflict. */
+export async function rememberModifiedTime(opts: EditableRenderOpts, cached: CacheEntry | null): Promise<void> {
+  const newMt = await opts.deps.drive.getModifiedTime(opts.spreadsheetId).catch(() => null);
+  if (cached && newMt) {
+    opts.deps.cache.set(opts.deps.cacheKey, { ...cached, fileModifiedTime: newMt });
+  }
+}
+
 async function handlePush(table: HTMLElement, btn: HTMLButtonElement, opts: EditableRenderOpts): Promise<void> {
   const dirtyCells = Array.from(table.querySelectorAll("td.dirty")) as HTMLElement[];
   if (dirtyCells.length === 0) return;
@@ -113,9 +133,8 @@ async function handlePush(table: HTMLElement, btn: HTMLButtonElement, opts: Edit
 
   try {
     // Conflict check via Drive modifiedTime
-    const currentMt = await opts.deps.drive.getModifiedTime(opts.spreadsheetId);
-    const cached = opts.deps.cache.get(opts.cacheKey);
-    if (cached?.fileModifiedTime && cached.fileModifiedTime !== currentMt) {
+    const { changed, cached } = await checkExternalChange(opts);
+    if (changed) {
       const overwrite = window.confirm(
         `Sheet was modified externally (modifiedTime changed).\n\nOverwrite anyway? Cancel to abort and refresh.`,
       );
@@ -143,10 +162,7 @@ async function handlePush(table: HTMLElement, btn: HTMLButtonElement, opts: Edit
     }
 
     // Update cached modifiedTime so next push doesn't false-positive conflict
-    const newMt = await opts.deps.drive.getModifiedTime(opts.spreadsheetId).catch(() => null);
-    if (cached && newMt) {
-      opts.deps.cache.set(opts.cacheKey, { ...cached, fileModifiedTime: newMt });
-    }
+    await rememberModifiedTime(opts, cached);
 
     btn.setText("Push changes (0)");
     btn.disabled = true;
