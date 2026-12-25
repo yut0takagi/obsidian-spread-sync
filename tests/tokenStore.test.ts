@@ -16,7 +16,7 @@ describe("TokenStore", () => {
     const blob = ts.encryptRefreshToken("refresh-abc");
     expect(typeof blob).toBe("string");
     expect(blob).not.toContain("refresh-abc");
-    expect(ts.decryptRefreshToken(blob)).toBe("refresh-abc");
+    expect(ts.decryptRefreshToken(blob!)).toBe("refresh-abc");
   });
 
   it("returns null when encryption unavailable", () => {
