@@ -1,6 +1,6 @@
 {
   "name": "obsidian-spread-sync",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Embed Google Sheets cells/ranges into Obsidian notes with on-open sync, in-place editing, and explicit write-back.",
   "license": "MIT",
   "author": "Yuto Takagi",
