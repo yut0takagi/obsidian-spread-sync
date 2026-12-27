@@ -23,7 +23,7 @@ Embed sheet cells inline. Render ranges as tables. Edit them in place. Push back
 | | |
 |---|---|
 | 🔢 **Inline cell** | `` `spread_sync("id", "Sheet1", "B3")` `` → renders as the live value |
-| 📋 **Range table** | ` ```spread-sync ``` ` block → Markdown table, headers/transpose/named ranges supported |
+| 📋 **Range table** | ` ```spread-sync ``` ` block → table, headers/transpose/named ranges supported |
 | ✏️ **Edit in place** | Add `editable: true` → cells become editable, one button batchUpdates all changes |
 | ✍️ **Explicit write** | ` ```spread-write ``` ` block + `Push this block` command |
 | 🛡️ **Conflict-aware** | Drive `modifiedTime` check before every push, Overwrite/Cancel prompt on mismatch |
@@ -225,6 +225,7 @@ Four isolated layers:
 
 ## 🚧 Limitations
 
+- Cells are shown as plain text. Markdown, links, and HTML in a cell are not rendered, because anyone who can edit the sheet controls them.
 - `editable: true` only works with literal `range:` like `A1:B2` (not `named:` or whole sheet, not `transpose: true`).
 - No batchGet wiring yet — each inline expression is a separate API request *(Phase 2)*.
 - `Push this block` uses `editor.setValue` which resets cursor/undo history *(Phase 2: replace with `replaceRange`)*.
@@ -234,10 +235,10 @@ Four isolated layers:
 ```bash
 npm install
 npm run dev     # esbuild watch mode
-npm test        # vitest run — 59 tests across 8 files
+npm test        # vitest run — 79 tests across 11 files
 ```
 
-Tests cover: parser, id resolver, cache, Sheets client (with `nock`), Drive client, OAuth client (PKCE + token exchange), TokenStore, table formatter. Renderer / commands / settings UI are verified manually in a real Obsidian vault.
+Tests cover: parser, id resolver, cache, Sheets client (with `nock`), Drive client, OAuth client (PKCE + token exchange), TokenStore, table formatter, plain-text rendering of blocks, the API endpoint check. Renderer / commands / settings UI are verified manually in a real Obsidian vault.
 
 ## 📄 License
 

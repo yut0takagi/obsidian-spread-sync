@@ -1,5 +1,6 @@
 import { App, PluginSettingTab, Setting, Notice } from "obsidian";
 import { SpreadSyncSettings } from "./types";
+import { isGoogleEndpoint } from "./defaults";
 
 export interface SettingsTabDeps {
   getSettings(): SpreadSyncSettings;
@@ -136,11 +137,15 @@ export class SpreadSyncSettingTab extends PluginSettingTab {
     containerEl.createEl("h3", { text: "Advanced" });
     new Setting(containerEl).setName("Debug logs")
       .addToggle((t) => t.setValue(s.debugLog).onChange((v) => this.deps.saveSettings({ debugLog: v })));
-    new Setting(containerEl).setName("API endpoint override (testing)")
+    const endpointDesc = "Leave empty for the official endpoint. Must be https:// on googleapis.com. Takes effect after a reload.";
+    const endpoint = new Setting(containerEl).setName("API endpoint override (testing)").setDesc(endpointDesc)
       .addText((t) =>
-        t.setValue(s.apiEndpointOverride ?? "").onChange((v) =>
-          this.deps.saveSettings({ apiEndpointOverride: v.trim() === "" ? null : v.trim() }),
-        ),
+        t.setValue(s.apiEndpointOverride ?? "").onChange(async (v) => {
+          const url = v.trim();
+          const allowed = url === "" || isGoogleEndpoint(url);
+          endpoint.setDesc(allowed ? endpointDesc : `Not used: this URL is not allowed. ${endpointDesc}`);
+          await this.deps.saveSettings({ apiEndpointOverride: allowed && url !== "" ? url : null });
+        }),
       );
   }
 }
