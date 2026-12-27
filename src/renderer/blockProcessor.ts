@@ -1,8 +1,8 @@
-import { MarkdownPostProcessorContext, MarkdownRenderer, Component } from "obsidian";
+import type { MarkdownPostProcessorContext } from "obsidian";
 import { parseSyncBlock, parseWriteBlock, SyncBlock } from "./parser";
 import { resolveSpreadsheetId } from "./idResolver";
 import { renderBadge } from "./errorBadge";
-import { toMarkdownTable } from "./tableFormatter";
+import { renderTableElement } from "./tableFormatter";
 import { renderEditableTable } from "./editableTableRenderer";
 import { AliasMap } from "../settings/types";
 import { SheetsClient } from "../sheets/SheetsClient";
@@ -18,13 +18,12 @@ export interface BlockDeps {
   staleWhileRevalidate: () => boolean;
   onAuthError: () => void;
   isOffline: () => boolean;
-  hostComponent: Component;
 }
 
 export function registerSyncBlockProcessor(plugin: { registerMarkdownCodeBlockProcessor: any }, deps: BlockDeps) {
   plugin.registerMarkdownCodeBlockProcessor(
     "spread-sync",
-    async (source: string, el: HTMLElement, ctx: MarkdownPostProcessorContext) => {
+    async (source: string, el: HTMLElement, _ctx: MarkdownPostProcessorContext) => {
       const parsed = parseSyncBlock(source);
       if (!parsed.ok) {
         renderBadge(el, { kind: "range", text: "⚠ syntax error", tooltip: parsed.error });
@@ -39,23 +38,23 @@ export function registerSyncBlockProcessor(plugin: { registerMarkdownCodeBlockPr
       const spec = blockToSpec(parsed.block);
       const cached = deps.cache.get(key);
       if (cached && !deps.cache.isStale(key, deps.staleTtlMs())) {
-        await renderTable(el, ctx, cached.value as unknown[][], parsed.block, deps.hostComponent, resolved.id, key, deps);
+        renderTable(el, cached.value as unknown[][], parsed.block, resolved.id, key, deps);
         // Skip SWR for editable tables — would clobber in-progress user edits.
         if (!parsed.block.editable && deps.staleWhileRevalidate() && !deps.isOffline()) {
-          tryFetch(el, ctx, deps, resolved.id, spec, key, parsed.block).catch(() => {});
+          tryFetch(el, deps, resolved.id, spec, key, parsed.block).catch(() => {});
         }
         return;
       }
       if (deps.isOffline()) {
         if (cached) {
-          await renderTable(el, ctx, cached.value as unknown[][], parsed.block, deps.hostComponent, resolved.id, key, deps);
+          renderTable(el, cached.value as unknown[][], parsed.block, resolved.id, key, deps);
           renderBadge(el, { kind: "offline", text: "⚠ offline" });
         } else {
           renderBadge(el, { kind: "offline", text: "⚠ offline (no cache)" });
         }
         return;
       }
-      await tryFetch(el, ctx, deps, resolved.id, spec, key, parsed.block);
+      await tryFetch(el, deps, resolved.id, spec, key, parsed.block);
     },
   );
 
@@ -85,12 +84,10 @@ function buildCacheKey(id: string, block: { sheet: string; range: string | null;
   return `${id}#${block.sheet}#${block.range ?? block.named ?? "_all"}`;
 }
 
-async function renderTable(
+function renderTable(
   host: HTMLElement,
-  ctx: MarkdownPostProcessorContext,
   values: unknown[][],
   block: SyncBlock,
-  component: Component,
   spreadsheetId: string,
   cacheKey: string,
   deps: BlockDeps,
@@ -107,13 +104,11 @@ async function renderTable(
     });
     return;
   }
-  const md = toMarkdownTable(values, { header: block.header, transpose: block.transpose });
-  await MarkdownRenderer.render(((window as any).app ?? (host as any).app), md, host, ctx.sourcePath, component);
+  renderTableElement(host, values, { header: block.header, transpose: block.transpose });
 }
 
 async function tryFetch(
   el: HTMLElement,
-  ctx: MarkdownPostProcessorContext,
   deps: BlockDeps,
   spreadsheetId: string,
   spec: { sheet: string; range?: string; named?: string },
@@ -128,7 +123,7 @@ async function tryFetch(
       try { fileModifiedTime = await deps.drive.getModifiedTime(spreadsheetId); } catch {}
     }
     deps.cache.set(cacheKey, { value: r.values, fetchedAt: Date.now(), fileModifiedTime });
-    await renderTable(el, ctx, r.values, block, deps.hostComponent, spreadsheetId, cacheKey, deps);
+    renderTable(el, r.values, block, spreadsheetId, cacheKey, deps);
   } catch (e: any) {
     const msg = String(e?.message ?? e);
     const status: number | undefined = typeof e?.status === "number" ? e.status : undefined;
@@ -149,7 +144,7 @@ async function tryFetch(
     }
     const cached = deps.cache.get(cacheKey);
     if (cached) {
-      await renderTable(el, ctx, cached.value as unknown[][], block, deps.hostComponent, spreadsheetId, cacheKey, deps);
+      renderTable(el, cached.value as unknown[][], block, spreadsheetId, cacheKey, deps);
       const ageMin = Math.round((Date.now() - cached.fetchedAt) / 60_000);
       renderBadge(el, { kind: "stale", text: `⚠ stale ${ageMin}m`, tooltip: msg });
       return;

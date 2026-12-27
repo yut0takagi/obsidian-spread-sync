@@ -1,6 +1,6 @@
-import { Plugin, Notice, MarkdownView, Component } from "obsidian";
+import { Plugin, Notice, MarkdownView } from "obsidian";
 import { SpreadSyncSettings } from "./src/settings/types";
-import { DEFAULT_SETTINGS, SHEETS_ENDPOINT } from "./src/settings/defaults";
+import { DEFAULT_SETTINGS, sheetsEndpoint } from "./src/settings/defaults";
 import { SpreadSyncSettingTab } from "./src/settings/SettingsTab";
 import { OAuthClient } from "./src/auth/OAuthClient";
 import { TokenStore } from "./src/auth/TokenStore";
@@ -75,7 +75,7 @@ export default class SpreadSyncPlugin extends Plugin {
     );
 
     this.sheets = new SheetsClient(this.auth, {
-      endpoint: this.settings.apiEndpointOverride ?? SHEETS_ENDPOINT(null),
+      endpoint: sheetsEndpoint(this.settings.apiEndpointOverride),
     });
     this.drive = new DriveClient(this.auth);
 
@@ -102,8 +102,6 @@ export default class SpreadSyncPlugin extends Plugin {
       }),
     );
 
-    const hostComponent = new Component();
-    this.addChild(hostComponent);
     registerSyncBlockProcessor(this, {
       sheets: this.sheets,
       drive: this.drive,
@@ -113,7 +111,6 @@ export default class SpreadSyncPlugin extends Plugin {
       staleWhileRevalidate: () => this.settings.staleWhileRevalidate,
       onAuthError,
       isOffline: () => !navigator.onLine,
-      hostComponent,
     });
 
     this.addCommand({

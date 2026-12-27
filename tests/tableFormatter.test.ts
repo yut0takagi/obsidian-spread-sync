@@ -1,36 +1,51 @@
 import { describe, it, expect } from "vitest";
-import { toMarkdownTable } from "../src/renderer/tableFormatter";
+import { renderTableElement, toTableModel } from "../src/renderer/tableFormatter";
+import { FakeEl } from "./fakeEl";
 
-describe("toMarkdownTable", () => {
-  it("renders with header", () => {
-    const md = toMarkdownTable([["店舗", "売上"], ["A", 100], ["B", 200]], { header: true });
-    expect(md).toBe(
-      "| 店舗 | 売上 |\n| --- | --- |\n| A | 100 |\n| B | 200 |\n"
-    );
+describe("toTableModel", () => {
+  it("uses the first row as the header", () => {
+    expect(toTableModel([["店舗", "売上"], ["A", 100], ["B", 200]], { header: true })).toEqual({
+      header: ["店舗", "売上"],
+      body: [["A", "100"], ["B", "200"]],
+    });
   });
 
-  it("renders without header (synthetic col1/col2)", () => {
-    const md = toMarkdownTable([["A", 100], ["B", 200]], { header: false });
-    expect(md.startsWith("| col1 | col2 |")).toBe(true);
+  it("names the columns when there is no header (col1/col2)", () => {
+    expect(toTableModel([["A", 100], ["B", 200]], { header: false })).toEqual({
+      header: ["col1", "col2"],
+      body: [["A", "100"], ["B", "200"]],
+    });
   });
 
   it("transposes when requested", () => {
-    const md = toMarkdownTable([["a", 1], ["b", 2], ["c", 3]], { header: false, transpose: true });
-    expect(md).toContain("| a | b | c |");
-    expect(md).toContain("| 1 | 2 | 3 |");
+    const model = toTableModel([["a", 1], ["b", 2], ["c", 3]], { header: false, transpose: true });
+    expect(model?.body).toEqual([["a", "b", "c"], ["1", "2", "3"]]);
   });
 
-  it("escapes pipes in cell content", () => {
-    const md = toMarkdownTable([["x|y"]], { header: false });
-    expect(md).toContain("x\\|y");
+  it("keeps pipes and line breaks as they are", () => {
+    expect(toTableModel([["x|y\nz"]], { header: false })?.body).toEqual([["x|y\nz"]]);
   });
 
-  it("returns empty string for empty input", () => {
-    expect(toMarkdownTable([], { header: true })).toBe("");
+  it("returns null for empty input", () => {
+    expect(toTableModel([], { header: true })).toBeNull();
   });
 
-  it("normalizes ragged rows by padding with empty", () => {
-    const md = toMarkdownTable([["a", "b"], ["c"]], { header: true });
-    expect(md).toContain("| c |  |");
+  it("pads ragged rows with empty cells", () => {
+    expect(toTableModel([["a", "b"], ["c"]], { header: true })?.body).toEqual([["c", ""]]);
+  });
+});
+
+describe("renderTableElement", () => {
+  it("puts every cell in as text", () => {
+    const host = new FakeEl("div");
+    renderTableElement(host.asHTMLElement(), [["h"], ["<b>x</b>"], [true]], { header: true });
+    expect(host.tags()).toEqual(["div", "table", "thead", "tr", "th", "tbody", "tr", "td", "tr", "td"]);
+    expect(host.texts()).toEqual(["h", "<b>x</b>", "true"]);
+  });
+
+  it("renders nothing for empty input", () => {
+    const host = new FakeEl("div");
+    renderTableElement(host.asHTMLElement(), [], { header: true });
+    expect(host.tags()).toEqual(["div"]);
   });
 });

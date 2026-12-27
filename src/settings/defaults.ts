@@ -15,8 +15,22 @@ export const DEFAULT_SETTINGS: SpreadSyncSettings = {
   oauthClientSecret: "",
 };
 
-export const SHEETS_ENDPOINT = (override: string | null) =>
-  override ?? "https://sheets.googleapis.com/v4/spreadsheets";
+export const SHEETS_ENDPOINT = "https://sheets.googleapis.com/v4/spreadsheets";
+
+/** The access token is sent to the endpoint, so only Google's API hosts over HTTPS are allowed. */
+export function isGoogleEndpoint(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && u.hostname.endsWith(".googleapis.com") && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+}
+
+/** The endpoint to use for a saved override; one that is not allowed is ignored. */
+export function sheetsEndpoint(override: string | null): string {
+  return override && isGoogleEndpoint(override) ? override : SHEETS_ENDPOINT;
+}
 
 export const DRIVE_ENDPOINT = (override: string | null) =>
   override ?? "https://www.googleapis.com/drive/v3/files";
